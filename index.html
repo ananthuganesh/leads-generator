@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LeadMapper — Google Maps Lead Generator</title>
+  <meta name="description" content="Find local businesses without a website. Scrape Google Maps, filter no-website leads, export to Google Sheets." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@300;400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg:           #09090c;
+      --surface:      #111118;
+      --elevated:     #17171f;
+      --border:       #242430;
+      --border-sub:   #1b1b25;
+
+      --text:         #f0ede8;
+      --text-2:       #9896a4;
+      --text-3:       #4e4d5c;
+
+      --gold:         #c8a84b;
+      --gold-dim:     rgba(200,168,75,0.12);
+      --gold-faint:   rgba(200,168,75,0.05);
+      --gold-glow:    rgba(200,168,75,0.18);
+
+      --green:        #4ade80;
+      --green-bg:     rgba(74,222,128,0.07);
+      --green-border: rgba(74,222,128,0.18);
+
+      --blue:         #60a5fa;
+      --orange:       #fb923c;
+      --red:          #f87171;
+
+      --r:   10px;
+      --r-s:  6px;
+      --r-l: 16px;
+
+      --f-display: 'Space Grotesk', sans-serif;
+      --f-body:    'Inter', sans-serif;
+      --f-mono:    'JetBrains Mono', monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--f-body);
+      font-size: 14px;
+      line-height: 1.6;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* subtle noise */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 9999;
+      opacity: 0.025;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+
+    /* ── HEADER ────────────────────────────────────────────── */
+    header {
+      border-bottom: 1px solid var(--border);
+      padding: 14px 0;
+      position: sticky; top: 0; z-index: 100;
+      background: rgba(9,9,12,0.82);
+      backdrop-filter: blur(18px);
+    }
+    .hdr { display: flex; align-items: center; justify-content: space-between; }
+
+    .logo {
+      display: flex; align-items: center; gap: 9px;
+      font-family: var(--f-display); font-size: 17px; font-weight: 600;
+      letter-spacing: -0.025em; color: var(--text); text-decoration: none;
+    }
+    .logo-icon {
+      width: 28px; height: 28px; border-radius: 7px;
+      background: linear-gradient(135deg, #d4aa4e 0%, #8a6520 100%);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 13px; flex-shrink: 0;
+    }
+
+    .pill {
+      display: flex; align-items: center; gap: 6px;
+      padding: 3px 10px;
+      border: 1px solid var(--border);
+      border-radius: 100px;
+      font-size: 11px; font-family: var(--f-mono); color: var(--text-3);
+    }
+    .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); transition: background .3s; }
+    .dot.live { background: var(--green); box-shadow: 0 0 7px var(--green); animation: blink 1.8s infinite; }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.35} }
+
+    .hdr-r { display: flex; align-items: center; gap: 10px; }
+    .gh-btn {
+      display: flex; align-items: center; gap: 5px;
+      padding: 5px 13px;
+      border: 1px solid var(--border); border-radius: var(--r-s);
+      color: var(--text-2); text-decoration: none; font-size: 12px;
+      transition: border-color .2s, color .2s;
+    }
+    .gh-btn:hover { border-color: var(--gold); color: var(--gold); }
+
+    /* ── HERO ──────────────────────────────────────────────── */
+    .hero {
+      padding: 68px 0 52px;
+      text-align: center;
+      position: relative;
+    }
+    .hero::before {
+      content: '';
+      position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+      width: 700px; height: 320px;
+      background: radial-gradient(ellipse at center top, rgba(200,168,75,.07) 0%, transparent 68%);
+      pointer-events: none;
+    }
+
+    .tag {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 11px; margin-bottom: 22px;
+      border: 1px solid rgba(200,168,75,.28);
+      border-radius: 100px;
+      font-size: 11px; font-family: var(--f-mono); color: var(--gold);
+      background: var(--gold-faint);
+    }
+    .tag-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--gold); opacity: .7; }
+
+    h1 {
+      font-family: var(--f-display);
+      font-size: clamp(30px, 4.8vw, 52px);
+      font-weight: 700; letter-spacing: -0.04em; line-height: 1.08;
+      margin-bottom: 16px;
+    }
+    h1 em { font-style: normal; color: var(--gold); }
+
+    .sub {
+      font-size: 15px; color: var(--text-2); line-height: 1.75;
+      max-width: 500px; margin: 0 auto 38px;
+    }
+
+    /* ── QUERY BOX ─────────────────────────────────────────── */
+    .qbox {
+      max-width: 660px; margin: 0 auto;
+      display: flex; align-items: center; gap: 12px;
+      padding: 5px 5px 5px 18px;
+      background: var(--surface);
+      border: 1px solid var(--border); border-radius: var(--r-l);
+      transition: border-color .25s, box-shadow .25s;
+    }
+    .qbox:focus-within {
+      border-color: rgba(200,168,75,.38);
+      box-shadow: 0 0 0 3px rgba(200,168,75,.06), 0 0 40px rgba(200,168,75,.06);
+    }
+    .q-icon { color: var(--gold); font-size: 16px; flex-shrink: 0; }
+    .qbox input {
+      flex: 1; background: none; border: none; outline: none;
+      color: var(--text); font-family: var(--f-body); font-size: 14.5px;
+    }
+    .qbox input::placeholder { color: var(--text-3); }
+
+    .btn-run {
+      padding: 9px 20px;
+      background: linear-gradient(135deg, #d4aa4e 0%, #b88928 100%);
+      border: none; border-radius: var(--r);
+      color: #0b0700; font-family: var(--f-display); font-weight: 600; font-size: 13px;
+      cursor: pointer; display: flex; align-items: center; gap: 7px;
+      transition: transform .18s, box-shadow .18s;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .btn-run:hover { transform: translateY(-1px); box-shadow: 0 8px 26px rgba(200,168,75,.28); }
+    .btn-run:active { transform: none; }
+    .btn-run.stop { background: linear-gradient(135deg, #ef4444, #b91c1c); color: #fff; }
+
+    /* ── STATS ─────────────────────────────────────────────── */
+    .stats {
+      display: grid; grid-template-columns: repeat(4,1fr); gap: 12px;
+      margin: 38px 0;
+    }
+    .sc {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--r); padding: 20px;
+      transition: border-color .3s;
+    }
+    .sc:hover { border-color: rgba(200,168,75,.25); }
+    .sc-lbl {
+      font-size: 10px; text-transform: uppercase; letter-spacing: .09em;
+      color: var(--text-3); font-family: var(--f-mono); margin-bottom: 9px;
+    }
+    .sc-val {
+      font-family: var(--f-display); font-size: 32px; font-weight: 700;
+      letter-spacing: -0.04em; line-height: 1; margin-bottom: 5px;
+    }
+    .sc-val.g  { color: var(--gold); }
+    .sc-val.gr { color: var(--green); }
+    .sc-note { font-size: 11px; color: var(--text-3); }
+
+    /* ── GRID ──────────────────────────────────────────────── */
+    .grid2 { display: grid; grid-template-columns: 1fr 360px; gap: 14px; margin-bottom: 14px; }
+
+    /* ── PANEL ─────────────────────────────────────────────── */
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--r); overflow: hidden;
+    }
+    .ph {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 13px 17px; border-bottom: 1px solid var(--border);
+    }
+    .pt {
+      font-family: var(--f-display); font-size: 13px; font-weight: 600;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .btn-xs {
+      padding: 3px 9px; border: 1px solid var(--border);
+      border-radius: var(--r-s); background: none; color: var(--text-3);
+      font-size: 11px; font-family: var(--f-mono); cursor: pointer;
+      transition: background .18s, color .18s;
+    }
+    .btn-xs:hover { background: var(--elevated); color: var(--text-2); }
+
+    /* log */
+    .log {
+      height: 278px; overflow-y: auto;
+      padding: 11px 17px;
+      font-family: var(--f-mono); font-size: 11.5px; line-height: 1.85;
+    }
+    .log::-webkit-scrollbar { width: 3px; }
+    .log::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+    .ll { display: flex; gap: 9px; animation: fi .28s ease; }
+    @keyframes fi { from{opacity:0;transform:translateY(3px)} to{opacity:1;transform:none} }
+    .lt  { color: var(--text-3); min-width: 70px; }
+    .lv  { min-width: 46px; font-weight: 500; }
+    .lv.info { color: var(--blue); }
+    .lv.ok   { color: var(--green); }
+    .lv.skip { color: var(--text-3); }
+    .lv.warn { color: var(--orange); }
+    .lm  { color: var(--text-2); }
+    .lm .hl  { color: var(--text); }
+    .lm .au  { color: var(--gold); }
+
+    /* config panel */
+    .cfg-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 9px;
+      padding: 15px 17px;
+    }
+    .ci {
+      background: var(--elevated); border: 1px solid var(--border-sub);
+      border-radius: var(--r-s); padding: 9px 11px;
+    }
+    .ck {
+      font-size: 10px; font-family: var(--f-mono); color: var(--text-3);
+      text-transform: uppercase; letter-spacing: .07em; margin-bottom: 3px;
+    }
+    .cv {
+      font-family: var(--f-display); font-size: 14px; font-weight: 600;
+      color: var(--text);
+    }
+    .cv input {
+      background: none; border: none; outline: none;
+      color: var(--text); font-family: var(--f-display);
+      font-size: 14px; font-weight: 600; width: 54px;
+    }
+
+    .filter-note {
+      margin: 0 17px 15px;
+      padding: 9px 13px;
+      background: var(--green-bg); border: 1px solid var(--green-border);
+      border-radius: var(--r-s);
+    }
+    .fn-title { font-size: 11px; font-family: var(--f-mono); color: var(--green); margin-bottom: 3px; }
+    .fn-body  { font-size: 11px; color: var(--text-2); line-height: 1.5; }
+    .fn-body strong { color: var(--text); }
+
+    /* ── TABLE ─────────────────────────────────────────────── */
+    .tbl-wrap {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--r); overflow: hidden; margin-bottom: 48px;
+    }
+    .tbar {
+      display: flex; align-items: center; gap: 12px;
+      padding: 13px 17px; border-bottom: 1px solid var(--border);
+    }
+    .s-in {
+      flex: 1; max-width: 260px;
+      background: var(--elevated); border: 1px solid var(--border);
+      border-radius: var(--r-s); padding: 6px 11px;
+      color: var(--text); font-family: var(--f-body); font-size: 12px;
+      outline: none; transition: border-color .2s;
+    }
+    .s-in:focus { border-color: rgba(200,168,75,.35); }
+    .s-in::placeholder { color: var(--text-3); }
+    .tmeta { font-size: 11px; color: var(--text-3); font-family: var(--f-mono); flex: 1; }
+    .btn-csv {
+      display: flex; align-items: center; gap: 5px;
+      padding: 6px 13px;
+      border: 1px solid rgba(200,168,75,.28); border-radius: var(--r-s);
+      background: var(--gold-faint); color: var(--gold);
+      font-family: var(--f-display); font-size: 12px; font-weight: 500;
+      cursor: pointer; transition: background .2s;
+    }
+    .btn-csv:hover { background: var(--gold-dim); }
+
+    table { width: 100%; border-collapse: collapse; }
+    thead th {
+      padding: 9px 15px; text-align: left;
+      font-family: var(--f-mono); font-size: 10px;
+      text-transform: uppercase; letter-spacing: .09em;
+      color: var(--text-3); border-bottom: 1px solid var(--border); font-weight: 400;
+    }
+    tbody tr { border-bottom: 1px solid var(--border-sub); transition: background .13s; }
+    tbody tr:last-child { border-bottom: none; }
+    tbody tr:hover { background: var(--elevated); }
+    tbody tr.nr { animation: rowIn .38s ease; }
+    @keyframes rowIn { from{opacity:0;background:rgba(200,168,75,.07)} to{opacity:1;background:transparent} }
+    td { padding: 11px 15px; font-size: 13px; }
+
+    .td-n { font-family: var(--f-display); font-weight: 500; color: var(--text); }
+    .td-p { font-family: var(--f-mono); font-size: 12px; color: var(--green); }
+    .td-a { color: var(--text-2); font-size: 12px; max-width: 210px; }
+    .td-u a {
+      color: var(--gold); font-family: var(--f-mono); font-size: 11px;
+      text-decoration: none; display: flex; align-items: center; gap: 4px;
+    }
+    .td-u a:hover { text-decoration: underline; }
+    .td-d { font-family: var(--f-mono); font-size: 11px; color: var(--text-3); }
+    .badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 7px; border-radius: 100px;
+      background: var(--green-bg); border: 1px solid var(--green-border);
+      color: var(--green); font-family: var(--f-mono); font-size: 10px;
+    }
+    .idx { color: var(--text-3); font-family: var(--f-mono); font-size: 11px; }
+
+    .empty {
+      text-align: center; padding: 56px 20px; color: var(--text-3);
+    }
+    .empty-icon { font-size: 30px; margin-bottom: 10px; opacity: .4; }
+    .empty-h { font-family: var(--f-display); font-size: 14px; color: var(--text-2); margin-bottom: 5px; }
+    .empty-p { font-size: 12px; }
+
+    /* ── FOOTER ────────────────────────────────────────────── */
+    footer { border-top: 1px solid var(--border); padding: 22px 0; }
+    .ft { display: flex; align-items: center; justify-content: space-between; }
+    .ft-l { font-size: 12px; color: var(--text-3); font-family: var(--f-mono); }
+    .ft-r { display: flex; gap: 16px; }
+    .ft-a { font-size: 12px; color: var(--text-3); text-decoration: none; transition: color .2s; }
+    .ft-a:hover { color: var(--text-2); }
+
+    /* ── RESPONSIVE ────────────────────────────────────────── */
+    @media (max-width: 860px) {
+      .stats   { grid-template-columns: repeat(2,1fr); }
+      .grid2   { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 540px) {
+      h1 { font-size: 28px; }
+      .hero { padding: 44px 0 32px; }
+      .stats { grid-template-columns: 1fr 1fr; }
+      .qbox { flex-wrap: wrap; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="wrap">
+    <div class="hdr">
+      <a href="#" class="logo">
+        <div class="logo-icon">⚡</div>
+        LeadMapper
+      </a>
+      <div class="hdr-r">
+        <div class="pill">
+          <div class="dot" id="statusDot"></div>
+          <span id="statusTxt">idle</span>
+        </div>
+        <a href="https://github.com/Amithtraj/leads-generator" target="_blank" class="gh-btn">★ GitHub</a>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+<div class="wrap">
+
+  <!-- HERO -->
+  <section class="hero">
+    <div class="tag"><div class="tag-dot"></div>Google Maps · Playwright · Google Sheets</div>
+    <h1>Find businesses with<br/><em>no website</em> — reach first.</h1>
+    <p class="sub">Scrape Google Maps for any category and city. Filter to businesses with a phone but no website. Export leads to Google Sheets automatically.</p>
+
+    <div class="qbox">
+      <span class="q-icon">⌖</span>
+      <input id="qIn" type="text" placeholder="electricians in Mumbai, plumbers in Delhi…" value="electricians in Mumbai" />
+      <button class="btn-run" id="runBtn" onclick="toggle()">
+        <span id="btnI">▶</span><span id="btnT">Start Scraping</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- STATS -->
+  <div class="stats">
+    <div class="sc">
+      <div class="sc-lbl">Leads Found</div>
+      <div class="sc-val g" id="sLeads">0</div>
+      <div class="sc-note">no-website + phone</div>
+    </div>
+    <div class="sc">
+      <div class="sc-lbl">Scanned</div>
+      <div class="sc-val" id="sScanned">0</div>
+      <div class="sc-note">places visited</div>
+    </div>
+    <div class="sc">
+      <div class="sc-lbl">No-Website Rate</div>
+      <div class="sc-val gr" id="sRate">—</div>
+      <div class="sc-note">of places checked</div>
+    </div>
+    <div class="sc">
+      <div class="sc-lbl">Elapsed</div>
+      <div class="sc-val" id="sTime">0:00</div>
+      <div class="sc-note">session time</div>
+    </div>
+  </div>
+
+  <!-- MAIN GRID -->
+  <div class="grid2">
+
+    <!-- LOG PANEL -->
+    <div class="panel">
+      <div class="ph">
+        <div class="pt"><span style="color:var(--green)">●</span> Activity Log</div>
+        <button class="btn-xs" onclick="clearLog()">Clear</button>
+      </div>
+      <div class="log" id="log">
+        <div class="ll">
+          <span class="lt">—</span>
+          <span class="lv info">INFO</span>
+          <span class="lm">Ready. Enter a query and click <span class="hl">Start Scraping</span>.</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- CONFIG PANEL -->
+    <div class="panel" style="display:flex;flex-direction:column">
+      <div class="ph"><div class="pt">Configuration</div></div>
+      <div class="cfg-grid">
+        <div class="ci"><div class="ck">Max Scrolls</div><div class="cv"><input type="number" value="20" min="1" max="50" id="cScrolls" /></div></div>
+        <div class="ci"><div class="ck">Scroll Pause</div><div class="cv"><input type="number" value="2000" step="500" id="cPause" />ms</div></div>
+        <div class="ci"><div class="ck">Detail Wait</div><div class="cv"><input type="number" value="2500" step="500" id="cWait" />ms</div></div>
+        <div class="ci"><div class="ck">Browser</div><div class="cv" style="color:var(--text-2)">Chromium</div></div>
+      </div>
+      <div class="filter-note">
+        <div class="fn-title">✓ Active Filter</div>
+        <div class="fn-body">Keeping only businesses with a <strong>phone number</strong> and <strong>no website</strong> on their Maps listing.</div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- LEADS TABLE -->
+  <div class="tbl-wrap">
+    <div class="tbar">
+      <input class="s-in" id="sIn" type="text" placeholder="Search leads…" oninput="filterTbl()" />
+      <span class="tmeta" id="tMeta">0 leads</span>
+      <button class="btn-csv" onclick="exportCSV()">↓ Export CSV</button>
+    </div>
+    <div id="tContainer">
+      <div class="empty" id="emptyState">
+        <div class="empty-icon">◎</div>
+        <div class="empty-h">No leads yet</div>
+        <div class="empty-p">Run a scrape to populate this table.</div>
+      </div>
+      <table id="tbl" style="display:none">
+        <thead>
+          <tr>
+            <th>#</th><th>Business Name</th><th>Phone</th>
+            <th>Address</th><th>Status</th><th>Maps URL</th><th>Date</th>
+          </tr>
+        </thead>
+        <tbody id="tBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="ft">
+      <div class="ft-l">leadmapper · playwright + gspread</div>
+      <div class="ft-r">
+        <a href="https://github.com/Amithtraj/leads-generator" target="_blank" class="ft-a">GitHub</a>
+        <a href="https://github.com/Amithtraj/leads-generator#readme" target="_blank" class="ft-a">Docs</a>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<script>
+// ── Mock data ──────────────────────────────────────────────────────────────────
+const LEADS = [
+  { n:'Sharma Electricals',     p:'+91 98765 43210', a:'Shop 12, Dharavi, Mumbai 400017',     u:'https://maps.google.com/?cid=1001' },
+  { n:'Ajay Power Solutions',   p:'+91 99887 65432', a:'15, Kurla West, Mumbai 400070',       u:'https://maps.google.com/?cid=1002' },
+  { n:'Mumbai Wiring Co.',      p:'+91 98234 11122', a:'Andheri East, Mumbai 400093',         u:'https://maps.google.com/?cid=1003' },
+  { n:'Ravi Electrical Works',  p:'+91 90000 11234', a:'Malad West, Mumbai 400064',           u:'https://maps.google.com/?cid=1004' },
+  { n:'Sai Electric Services',  p:'+91 77788 99900', a:'Borivali East, Mumbai 400066',        u:'https://maps.google.com/?cid=1005' },
+  { n:'Srinivas & Sons Elect.', p:'+91 88776 54321', a:'Dadar, Mumbai 400014',               u:'https://maps.google.com/?cid=1006' },
+  { n:'City Spark Electricals', p:'+91 92200 33311', a:'Chembur, Mumbai 400071',             u:'https://maps.google.com/?cid=1007' },
+  { n:'New India Wiring',       p:'+91 91111 22233', a:'Ghatkopar West, Mumbai 400086',      u:'https://maps.google.com/?cid=1008' },
+];
+
+const msgs = q => [
+  { v:'info', m:`Launching Chromium (slow_mo=80)…` },
+  { v:'info', m:`Navigating to Google Maps: <span class="au">${q}</span>` },
+  { v:'info', m:`Waiting for result feed <code>div[role="feed"]</code>…` },
+  { v:'info', m:`Scroll 1 — <span class="hl">18 places</span> found` },
+  { v:'info', m:`Scroll 2 — <span class="hl">36 places</span> found` },
+  { v:'info', m:`Scroll 3 — <span class="hl">51 places</span> found` },
+  { v:'info', m:`Scroll 4 — <span class="hl">63 places</span> found` },
+  { v:'skip', m:`No new results — stopping early.` },
+  { v:'info', m:`Checking <span class="hl">63 places</span> for no-website leads…` },
+  { v:'skip', m:`[1/63] has website → skipped` },
+  { v:'skip', m:`[2/63] has website → skipped` },
+  { v:'ok',   m:`[3/63] ✓ <span class="hl">Sharma Electricals</span> | +91 98765 43210`, lead:0 },
+  { v:'skip', m:`[4/63] has website → skipped` },
+  { v:'skip', m:`[5/63] no phone → skipped` },
+  { v:'ok',   m:`[6/63] ✓ <span class="hl">Ajay Power Solutions</span> | +91 99887 65432`, lead:1 },
+  { v:'skip', m:`[7/63] has website → skipped` },
+  { v:'ok',   m:`[8/63] ✓ <span class="hl">Mumbai Wiring Co.</span> | +91 98234 11122`, lead:2 },
+  { v:'skip', m:`[9/63] has website → skipped` },
+  { v:'ok',   m:`[10/63] ✓ <span class="hl">Ravi Electrical Works</span> | +91 90000 11234`, lead:3 },
+  { v:'skip', m:`[11/63] has website → skipped` },
+  { v:'ok',   m:`[12/63] ✓ <span class="hl">Sai Electric Services</span> | +91 77788 99900`, lead:4 },
+  { v:'skip', m:`[13/63] has website → skipped` },
+  { v:'ok',   m:`[14/63] ✓ <span class="hl">Srinivas & Sons Elect.</span> | +91 88776 54321`, lead:5 },
+  { v:'ok',   m:`[15/63] ✓ <span class="hl">City Spark Electricals</span> | +91 92200 33311`, lead:6 },
+  { v:'ok',   m:`[16/63] ✓ <span class="hl">New India Wiring</span> | +91 91111 22233`, lead:7 },
+  { v:'info', m:`Appending <span class="au">8 new leads</span> to Google Sheets…` },
+  { v:'ok',   m:`Done. Sheet updated ✓` },
+];
+
+// ── State ──────────────────────────────────────────────────────────────────────
+let running=false, step=0, leadIdx=0, scanned=0, foundLeads=[];
+let simQ, simMsgs, timer, timerTick;
+
+// ── Helpers ────────────────────────────────────────────────────────────────────
+function ts() {
+  const d=new Date();
+  return [d.getHours(),d.getMinutes(),d.getSeconds()].map(n=>String(n).padStart(2,'0')).join(':');
+}
+
+function log(v,m) {
+  const el=document.getElementById('log');
+  const row=document.createElement('div');
+  row.className='ll';
+  row.innerHTML=`<span class="lt">${ts()}</span><span class="lv ${v}">${v.toUpperCase().padEnd(4)}</span><span class="lm">${m}</span>`;
+  el.appendChild(row);
+  el.scrollTop=el.scrollHeight;
+}
+
+function clearLog() {
+  document.getElementById('log').innerHTML='<div class="ll"><span class="lt">—</span><span class="lv info">INFO</span><span class="lm">Log cleared.</span></div>';
+}
+
+function setRunning(on) {
+  running=on;
+  document.getElementById('statusDot').className='dot'+(on?' live':'');
+  document.getElementById('statusTxt').textContent=on?'running':'idle';
+  document.getElementById('runBtn').className='btn-run'+(on?' stop':'');
+  document.getElementById('btnI').textContent=on?'■':'▶';
+  document.getElementById('btnT').textContent=on?'Stop':'Start Scraping';
+  document.getElementById('qIn').disabled=on;
+}
+
+function updStats() {
+  document.getElementById('sLeads').textContent=foundLeads.length;
+  document.getElementById('sScanned').textContent=scanned;
+  document.getElementById('sRate').textContent=scanned>0?Math.round(foundLeads.length/scanned*100)+'%':'—';
+}
+
+function startTimer() {
+  const t0=Date.now();
+  timerTick=setInterval(()=>{
+    const s=Math.floor((Date.now()-t0)/1000);
+    document.getElementById('sTime').textContent=`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
+  },1000);
+}
+
+function addRow(lead) {
+  const tbody=document.getElementById('tBody');
+  const tr=document.createElement('tr');
+  tr.className='nr';
+  tr.dataset.q=`${lead.n} ${lead.p} ${lead.a}`.toLowerCase();
+  tr.innerHTML=`
+    <td class="idx">${foundLeads.length}</td>
+    <td class="td-n">${lead.n}</td>
+    <td class="td-p">${lead.p}</td>
+    <td class="td-a">${lead.a}</td>
+    <td><span class="badge">✓ no website</span></td>
+    <td class="td-u"><a href="${lead.u}" target="_blank">↗ Maps</a></td>
+    <td class="td-d">${new Date().toISOString().split('T')[0]}</td>`;
+  tbody.appendChild(tr);
+  document.getElementById('emptyState').style.display='none';
+  document.getElementById('tbl').style.display='table';
+  updMeta();
+}
+
+function updMeta() {
+  const n=document.querySelectorAll('#tBody tr:not([style*="none"])').length;
+  document.getElementById('tMeta').textContent=`${n} lead${n!==1?'s':''}`;
+}
+
+function filterTbl() {
+  const q=document.getElementById('sIn').value.toLowerCase();
+  document.querySelectorAll('#tBody tr').forEach(r=>{
+    r.style.display=r.dataset.q.includes(q)?'':'none';
+  });
+  updMeta();
+}
+
+function exportCSV() {
+  const rows=[['Business_Name','Phone','Address','Maps_URL','Scraped_Date']];
+  document.querySelectorAll('#tBody tr').forEach(r=>{
+    const c=r.querySelectorAll('td');
+    rows.push([c[1].textContent,c[2].textContent,c[3].textContent,c[5].querySelector('a').href,c[6].textContent]);
+  });
+  const csv=rows.map(r=>r.map(c=>`"${c}"`).join(',')).join('\n');
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
+  a.download='leads.csv'; a.click();
+}
+
+// ── Simulation ─────────────────────────────────────────────────────────────────
+function toggle() { running ? stop() : start(); }
+
+function start() {
+  simQ=document.getElementById('qIn').value.trim()||'electricians in Mumbai';
+  simMsgs=msgs(simQ);
+  step=0; leadIdx=0; scanned=0; foundLeads=[];
+  setRunning(true);
+  startTimer();
+  clearLog();
+  updStats();
+  tick();
+}
+
+function stop() {
+  clearTimeout(timer); clearInterval(timerTick);
+  setRunning(false);
+  log('warn','Scrape stopped by user.');
+}
+
+function tick() {
+  if (!running||step>=simMsgs.length) {
+    if (running) { clearInterval(timerTick); setRunning(false); }
+    return;
+  }
+
+  const msg=simMsgs[step];
+  log(msg.v, msg.m);
+
+  if (msg.v==='ok'&&msg.m.includes('✓')&&msg.lead!=null) {
+    setTimeout(()=>{
+      const l=LEADS[msg.lead];
+      foundLeads.push(l);
+      addRow(l);
+      updStats();
+    }, 140);
+  }
+
+  if (msg.m.match(/\[(\d+)\/63\]/)) { scanned++; updStats(); }
+
+  step++;
+  const delay = msg.v==='ok'    ? 560
+              : msg.m.includes('Scroll')    ? 840
+              : msg.m.includes('Navigating')? 1100
+              : msg.m.includes('Launching') ? 720
+              : 270;
+  timer=setTimeout(tick, delay);
+}
+</script>
+
+</body>
+</html>
