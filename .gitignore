@@ -1,0 +1,6 @@
+service_account.json
+.env
+venv/
+*.log
+__pycache__/
+*.pyc
