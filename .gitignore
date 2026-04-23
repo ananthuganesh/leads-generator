@@ -1,5 +1,7 @@
 service_account.json
 .env
+CLAUDE.md
+CLAUDE.MD
 venv/
 *.log
 __pycache__/
